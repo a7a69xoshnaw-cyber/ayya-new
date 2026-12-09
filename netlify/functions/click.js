@@ -1,29 +1,37 @@
+
 exports.handler = async (event) => {
   if (event.httpMethod !== "POST") {
-    return { statusCode: 405, headers: { "Allow": "POST" }, body: "Method Not Allowed" };
+    return {
+      statusCode: 405,
+      body: "Method Not Allowed"
+    };
   }
 
   const webhook = process.env.DISCORD_WEBHOOK_URL;
-  if (!webhook || !/^https:\/\/discord\.com\/api\/webhooks\//.test(webhook)) {
+
+  if (!webhook) {
+    console.error("ERROR: DISCORD_WEBHOOK_URL is missing");
     return {
       statusCode: 503,
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ error: "Discord webhook is not configured." })
+      body: JSON.stringify({ error: "Webhook missing" })
     };
   }
 
   try {
     const data = JSON.parse(event.body || "{}");
-    const choice = data.choice === "YES" || data.choice === "NO" ? data.choice : null;
-    if (!choice) {
+    const choice = data.choice;
+
+    console.log("Received choice:", choice);
+
+    if (!["YES", "NO"].includes(choice)) {
+      console.error("ERROR: Invalid choice");
       return {
         statusCode: 400,
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ error: "Invalid choice." })
+        body: JSON.stringify({ error: "Invalid choice" })
       };
     }
 
-    const discordResponse = await fetch(webhook, {
+    const response = await fetch(webhook, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
@@ -31,21 +39,32 @@ exports.handler = async (event) => {
       })
     });
 
-    if (!discordResponse.ok) {
-      throw new Error(`Discord returned ${discordResponse.status}`);
+    console.log("Discord response status:", response.status);
+
+    if (!response.ok) {
+      const details = await response.text();
+      console.error("Discord error:", response.status, details);
+
+      return {
+        statusCode: 502,
+        body: JSON.stringify({ error: "Discord rejected notification" })
+      };
     }
+
+    console.log("SUCCESS: Discord notification sent");
 
     return {
       statusCode: 200,
-      headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ ok: true })
     };
+
   } catch (error) {
-    console.error("Discord notification failed:", error.message);
+    console.error("FUNCTION ERROR:", error.message);
+
     return {
-      statusCode: 502,
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ error: "Could not send Discord notification." })
+      statusCode: 500,
+      body: JSON.stringify({ error: "Function failed" })
     };
   }
 };
+
