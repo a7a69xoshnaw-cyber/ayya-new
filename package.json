@@ -1,0 +1,12 @@
+{
+  "name": "aya-discord-surprise",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Aya surprise page with private Discord webhook notifications",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "engines": {
+    "node": ">=18"
+  }
+}
