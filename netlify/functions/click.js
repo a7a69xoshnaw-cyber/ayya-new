@@ -1,70 +1,75 @@
-
 exports.handler = async (event) => {
   if (event.httpMethod !== "POST") {
-    return {
-      statusCode: 405,
-      body: "Method Not Allowed"
-    };
+    return { statusCode: 405, headers: { "Allow": "POST" }, body: "Method Not Allowed" };
   }
 
   const webhook = process.env.DISCORD_WEBHOOK_URL;
-
-  if (!webhook) {
-    console.error("ERROR: DISCORD_WEBHOOK_URL is missing");
+  if (!webhook || !/^https:\/\/discord\.com\/api\/webhooks\//.test(webhook)) {
     return {
       statusCode: 503,
-      body: JSON.stringify({ error: "Webhook missing" })
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ error: "Discord webhook is not configured." })
     };
   }
 
   try {
     const data = JSON.parse(event.body || "{}");
-    const choice = data.choice;
+    let content;
 
-    console.log("Received choice:", choice);
-
-    if (!["YES", "NO"].includes(choice)) {
-      console.error("ERROR: Invalid choice");
+    if (data.choice === "YES" || data.choice === "NO") {
+      content = `💌 Aya clicked **${data.choice}** on the whebookk page.`;
+    } else if (data.choice === "MESSAGE") {
+      const message = typeof data.message === "string" ? data.message.trim() : "";
+      if (!message) {
+        return {
+          statusCode: 400,
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ error: "Message cannot be empty." })
+        };
+      }
+      if (message.length > 1500) {
+        return {
+          statusCode: 413,
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ error: "Message is too long." })
+        };
+      }
+      content = `💌 Aya left a message:\n${message}`;
+    } else {
       return {
         statusCode: 400,
-        body: JSON.stringify({ error: "Invalid choice" })
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ error: "Invalid choice." })
       };
     }
 
-    const response = await fetch(webhook, {
+    const discordResponse = await fetch(webhook, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        content: `💌 Aya clicked **${choice}** on the whebookk page.`
-      })
+      body: JSON.stringify({ content })
     });
 
-    console.log("Discord response status:", response.status);
-
-    if (!response.ok) {
-      const details = await response.text();
-      console.error("Discord error:", response.status, details);
-
+    if (!discordResponse.ok) {
+      const details = await discordResponse.text();
+      console.error("Discord notification failed:", discordResponse.status, details);
       return {
         statusCode: 502,
-        body: JSON.stringify({ error: "Discord rejected notification" })
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ error: "Could not send Discord notification." })
       };
     }
-
-    console.log("SUCCESS: Discord notification sent");
 
     return {
       statusCode: 200,
+      headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ ok: true })
     };
-
   } catch (error) {
-    console.error("FUNCTION ERROR:", error.message);
-
+    console.error("Function error:", error.message);
     return {
       statusCode: 500,
-      body: JSON.stringify({ error: "Function failed" })
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ error: "Function failed." })
     };
   }
 };
-
